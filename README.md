@@ -2552,13 +2552,14 @@ Node.js.
 |---|---|---|
 | `info.audio` | best audio only format (m4a/aac), plays everywhere | music streaming, music download (save as `.m4a`) |
 | `info.hls` | HLS manifest: one url with picture and sound, adaptive quality | video streaming (iOS plays it natively, Android needs a HLS capable player) |
+| `info.audioHls` | HLS playlist with the best audio only (AAC), `''` if there is none | **music streaming (best choice)**: the player knows the real length, starts fast, reports the end correctly, works for long tracks |
 | `info.video` | best video only mp4 (avc1), 720p by default (see below), **no sound** | video download: merge it with `info.audio` |
 | `info.formats` | all formats, sorted: audio+video, audio only (mp4 first), other audio, video only | everything else |
 
 ```javascript
 const info = await yt.info('y5kIrbG2gRc');
 
-info.audio.url; // music
+info.audioHls || info.audio.url; // music streaming (audioHls first, audio.url as fallback)
 info.hls;       // video stream
 info.video.url; // video download, needs to be merged with info.audio.url
 ```
@@ -2604,6 +2605,7 @@ Rough size of a download (video + audio), measured with real videos:
 
 Notes:
 
+* **Why `audioHls` for streaming:** the progressive `info.audio.url` has problems with longer tracks. YouTube throttles single requests of more than ~10 MB, the iOS player reads the whole file to find out the length (and shows twice the real length), and for tracks of about an hour and more only the first minute is served. `info.audio.url` is fine for downloads in chunks of a few MB.
 * Streams come from YouTube's VisionOS client, because that client needs no PO token and its urls can be opened without a `Range` header (also in a browser).
   The older iOS/Android clients are only used as fallback, their urls get cut off after about a minute.
 * YouTube serves picture and sound as separate tracks. There is no format with both, except `info.hls`.

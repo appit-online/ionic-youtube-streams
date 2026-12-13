@@ -220,7 +220,9 @@ export class YTubeService {
       formats = this.parseFormats(androidPlayerResponse).concat(this.parseFormats(iosPlayerResponse));
     }
 
-    return this.buildInfo(info, formats, hls, options);
+    const result = this.buildInfo(info, formats, hls, options);
+    result.audioHls = await this.fetchAudioHls(hls, httpClient);
+    return result;
   }
 
   /**
@@ -243,6 +245,7 @@ export class YTubeService {
     info.audio = info.formats.find((f: any) => (f.mimeType || '').indexOf('audio/') === 0) || null;
     info.video = pickVideoFormat(info.formats, options && options.maxVideoHeight ? options.maxVideoHeight : 720);
     info.hls = hls;
+    info.audioHls = '';
 
     // the urls are valid until then (ms since 1970), a cached info should not be used after that
     info.expiresAt = this.expiresAt(info.formats, hls);
@@ -264,13 +267,56 @@ export class YTubeService {
       }
       const hls = (response && response.streamingData && response.streamingData.hlsManifestUrl) || '';
       const info: any = { page: 'light', player_response: response, response: '', html5player: '' };
-      return this.buildInfo(info, formats, hls, options);
+      this.buildInfo(info, formats, hls, options);
+      info.audioHls = await this.fetchAudioHls(hls, httpClient);
+      return info;
     } catch (e) {
       // the video can not be played: no need to try again with the whole watch page
       if (e && ((e as any).unavailable || (e as any).loginRequired)) {
         throw e;
       }
       return null;
+    }
+  }
+
+  /**
+   * The best audio only HLS playlist (AAC-LC) out of the HLS manifest. Empty if there is none.
+   * For music streaming this is better than the progressive audio url: the player knows the real length, starts fast,
+   * the end is reported correctly, and it works for long tracks (YouTube throttles / blocks big single requests).
+   */
+  async fetchAudioHls(masterUrl: string, httpClient: any): Promise<string> {
+    if (!masterUrl) {
+      return '';
+    }
+    try {
+      const response = await httpClient.get(masterUrl, {}, { 'User-Agent': VISIONOS_USER_AGENT });
+      const lines = String(response.data).split('\n');
+
+      // group id -> codecs, from the variants that use the group
+      const codecsOfGroup: { [group: string]: string } = {};
+      lines.forEach((line: string) => {
+        if (line.indexOf('#EXT-X-STREAM-INF') === 0) {
+          const group = /AUDIO="([^"]+)"/.exec(line);
+          const codecs = /CODECS="([^"]+)"/.exec(line);
+          if (group && codecs) {
+            codecsOfGroup[group[1]] = codecs[1];
+          }
+        }
+      });
+
+      const renditions = lines
+          .filter((line: string) => line.indexOf('#EXT-X-MEDIA') === 0 && /TYPE=AUDIO/.test(line))
+          .map((line: string) => ({
+            group: (/GROUP-ID="([^"]+)"/.exec(line) || [])[1] || '',
+            uri: (/URI="([^"]+)"/.exec(line) || [])[1] || '',
+          }))
+          .filter((rendition: any) => rendition.uri);
+
+      // AAC-LC (mp4a.40.2) is the better quality (the other one is HE-AAC with a low bitrate)
+      const best = renditions.filter((rendition: any) => /mp4a\.40\.2/.test(codecsOfGroup[rendition.group] || '')).pop() || renditions.pop();
+      return best ? best.uri : '';
+    } catch (e) {
+      return '';
     }
   }
 
