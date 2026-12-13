@@ -192,7 +192,7 @@ export class YTubeService {
 
     // convenience picks, so consumers do not need to guess with formats[0]
     // info.audio: best audio only (mp4/aac preferred, plays everywhere)
-    // info.video: best video only mp4/avc1 up to 720p (needs to be merged with info.audio)
+    // info.video: best video only mp4/avc1 up to 1080p (needs to be merged with info.audio)
     // info.hls:   hls manifest, one url with picture and sound (adaptive quality)
     info.audio = info.formats.find((f: any) => (f.mimeType || '').indexOf('audio/') === 0) || null;
     info.video = this.pickVideo(info.formats);
@@ -201,7 +201,7 @@ export class YTubeService {
     return info;
   }
 
-  pickVideo(formats: any[], maxHeight = 720) {
+  pickVideo(formats: any[], maxHeight = 1080) {
     const candidates = formats.filter((f: any) => {
       const mime: string = f.mimeType || '';
       return mime.indexOf('video/mp4') === 0 && /avc1/.test(mime) && !/mp4a/.test(mime) && (f.height || 0) <= maxHeight;

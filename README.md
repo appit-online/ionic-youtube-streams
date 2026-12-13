@@ -2552,7 +2552,7 @@ Node.js.
 |---|---|---|
 | `info.audio` | best audio only format (m4a/aac), plays everywhere | music streaming, music download (save as `.m4a`) |
 | `info.hls` | HLS manifest: one url with picture and sound, adaptive quality | video streaming (iOS plays it natively, Android needs a HLS capable player) |
-| `info.video` | best video only mp4 (avc1) up to 720p, **no sound** | video download: merge it with `info.audio` |
+| `info.video` | best video only mp4 (avc1) up to 1080p, **no sound** | video download: merge it with `info.audio` |
 | `info.formats` | all formats, sorted: audio+video, audio only (mp4 first), other audio, video only | everything else |
 
 ```javascript
