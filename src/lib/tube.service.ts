@@ -37,6 +37,17 @@ const ESCAPING_SEQUENZES = [
   { start: '/', end: '/', startPrefix: /(^|[[{:;,/])\s?$/ },
 ];
 
+export interface InfoOptions {
+  /** highest height of info.video (video only mp4/avc1), default 720 */
+  maxVideoHeight?: number;
+  /**
+   * Only the small player request (~90 KB) instead of the whole watch page (~1.5 MB). Much lighter, e.g. for preloading.
+   * info.response (suggestions) and player_response.endscreen / microformat are missing then, title and thumbnails are there.
+   * Falls back to the normal way if the light one does not work.
+   */
+  light?: boolean;
+}
+
 /**
  * Best video only mp4 (avc1) up to maxHeight, 30 fps preferred over 60 fps (60 fps files are about twice as big).
  * If nothing is that small, the smallest one above maxHeight is returned instead, so there is always a result
@@ -173,7 +184,7 @@ export class YTubeService {
     }
   };
 
-  async gotConfig(id: any, additional: any, info: any, tubeService: any, httpClient: any, options?: { maxVideoHeight?: number }) {
+  async gotConfig(id: any, additional: any, info: any, tubeService: any, httpClient: any, options?: InfoOptions) {
     // primary: VisionOS client (full-length, browser playable urls)
     let formats: any[] = [];
     let hls = '';
@@ -203,6 +214,13 @@ export class YTubeService {
       formats = this.parseFormats(androidPlayerResponse).concat(this.parseFormats(iosPlayerResponse));
     }
 
+    return this.buildInfo(info, formats, hls, options);
+  }
+
+  /**
+   * Fills info with the picks (formats sorted, audio, video, hls) from the found formats.
+   */
+  buildInfo(info: any, formats: any[], hls: string, options?: InfoOptions) {
     // dedupe by itag, first one wins
     const byItag: { [itag: string]: any } = {};
     formats.forEach((f: any) => {
@@ -214,13 +232,47 @@ export class YTubeService {
 
     // convenience picks, so consumers do not need to guess with formats[0]
     // info.audio: best audio only (mp4/aac preferred, plays everywhere)
-    // info.video: best video only mp4/avc1 up to 720p (needs to be merged with info.audio)
+    // info.video: best video only mp4/avc1 up to maxVideoHeight (needs to be merged with info.audio)
     // info.hls:   hls manifest, one url with picture and sound (adaptive quality)
     info.audio = info.formats.find((f: any) => (f.mimeType || '').indexOf('audio/') === 0) || null;
     info.video = pickVideoFormat(info.formats, options && options.maxVideoHeight ? options.maxVideoHeight : 720);
     info.hls = hls;
 
+    // the urls are valid until then (ms since 1970), a cached info should not be used after that
+    info.expiresAt = this.expiresAt(info.formats, hls);
+
     return info;
+  }
+
+  /**
+   * Light variant of the info: only the small VisionOS player request, without the watch page.
+   * Returns null if that does not work, then the normal way has to be used.
+   */
+  async lightInfo(id: any, tubeService: any, httpClient: any, options?: InfoOptions) {
+    try {
+      const visitorData = await tubeService.fetchVisitorData(httpClient);
+      const response = await tubeService.fetchVisionOsJsonPlayer(id, visitorData, tubeService, httpClient);
+      const formats = this.parseFormats(response).filter((f: any) => f.url);
+      if (!formats.length) {
+        return null;
+      }
+      const hls = (response && response.streamingData && response.streamingData.hlsManifestUrl) || '';
+      const info: any = { page: 'light', player_response: response, response: '', html5player: '' };
+      return this.buildInfo(info, formats, hls, options);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  expiresAt(formats: any[], hls: string): number {
+    const sources = [hls].concat((formats || []).slice(0, 3).map((f: any) => f.url));
+    for (const url of sources) {
+      const match = /[?&/]expire[=/](\d{9,11})/.exec(url || '');
+      if (match) {
+        return parseInt(match[1], 10) * 1000;
+      }
+    }
+    return Date.now() + 5 * 60 * 60 * 1000;
   }
 
   sortFormats(formats: any[]) {

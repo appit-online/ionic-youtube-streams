@@ -1,10 +1,18 @@
 import * as urllib from 'url';
 import {HTTP} from '@awesome-cordova-plugins/http/ngx';
-import {YTubeService} from "./tube.service";
+import {InfoOptions, YTubeService} from "./tube.service";
 
-export async function searchVideo(this: any, youtubeId: string, sortType: string, options?: { maxVideoHeight?: number }) {
+export async function searchVideo(this: any, youtubeId: string, sortType: string, options?: InfoOptions) {
   const httpClient = new HTTP();
   const tubeService = new YTubeService(httpClient);
+
+  // light: only the small player request, no watch page (falls back to the normal way if it does not work)
+  if (options && options.light) {
+    const light = await tubeService.lightInfo(youtubeId, tubeService, httpClient, options);
+    if (light) {
+      return light;
+    }
+  }
 
   const headers = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.6422.113 Safari/537.36',

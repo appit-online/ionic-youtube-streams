@@ -2571,6 +2571,12 @@ const info = await yt.info('y5kIrbG2gRc', { maxVideoHeight: 1080 });
 const smaller = yt.pickVideo(info.formats, 480); // video only mp4
 ```
 
+**Light mode (for preloading):** `yt.info(id, { light: true })` only does the small player request (~90 KB, ~150 ms) and skips the
+whole watch page (~1.5 MB, ~1 s). Streams, `audio`, `video`, `hls`, title and thumbnails are the same. Missing are `info.response` and
+`player_response.endscreen` / `microformat` (suggestions), so use it for songs that are only loaded in advance. If it does not work, the normal way is used.
+
+`info.expiresAt` (ms since 1970) tells until when the urls are valid (about 6 hours). A cached info should not be used after that.
+
 If nothing is as small as `maxVideoHeight`, the smallest available quality is returned instead. `info.video` is only `null` if the video has no mp4/avc1 video format at all.
 
 Rough size of a download (video + audio), measured with real videos:

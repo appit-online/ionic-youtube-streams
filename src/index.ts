@@ -1,12 +1,9 @@
 import { searchVideo } from './lib/search';
-import { pickVideoFormat } from './lib/tube.service';
+import { InfoOptions, pickVideoFormat } from './lib/tube.service';
+
+export { InfoOptions };
 
 export const Name = (name: string) => `Hello ${name}`;
-
-export interface InfoOptions {
-  /** highest height of info.video (video only mp4/avc1), default 720 */
-  maxVideoHeight?: number;
-}
 
 export function info(videoId: string, options?: InfoOptions) {
   return searchVideo(videoId, 'video', options);
