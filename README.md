@@ -2552,7 +2552,7 @@ Node.js.
 |---|---|---|
 | `info.audio` | best audio only format (m4a/aac), plays everywhere | music streaming, music download (save as `.m4a`) |
 | `info.hls` | HLS manifest: one url with picture and sound, adaptive quality | video streaming (iOS plays it natively, Android needs a HLS capable player) |
-| `info.video` | best video only mp4 (avc1) up to 1080p, **no sound** | video download: merge it with `info.audio` |
+| `info.video` | best video only mp4 (avc1), 720p by default (see below), **no sound** | video download: merge it with `info.audio` |
 | `info.formats` | all formats, sorted: audio+video, audio only (mp4 first), other audio, video only | everything else |
 
 ```javascript
@@ -2562,6 +2562,25 @@ info.audio.url; // music
 info.hls;       // video stream
 info.video.url; // video download, needs to be merged with info.audio.url
 ```
+
+**Video quality of `info.video`:** 720p by default (30 fps is preferred over 60 fps, 60 fps files are about twice as big). Change it with the `maxVideoHeight` option, or pick another quality afterwards without a new request:
+
+```javascript
+const info = await yt.info('y5kIrbG2gRc', { maxVideoHeight: 1080 });
+
+const smaller = yt.pickVideo(info.formats, 480); // video only mp4
+```
+
+If nothing is as small as `maxVideoHeight`, the smallest available quality is returned instead. `info.video` is only `null` if the video has no mp4/avc1 video format at all.
+
+Rough size of a download (video + audio), measured with real videos:
+
+| Quality | 30 fps | 60 fps |
+|---|---|---|
+| 360p | ~3 MB/min | ~3 MB/min |
+| 480p | ~5 MB/min | ~5 MB/min |
+| 720p | ~8 MB/min | ~16 MB/min |
+| 1080p | ~24 MB/min | ~28 MB/min |
 
 Notes:
 

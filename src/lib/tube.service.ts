@@ -37,6 +37,28 @@ const ESCAPING_SEQUENZES = [
   { start: '/', end: '/', startPrefix: /(^|[[{:;,/])\s?$/ },
 ];
 
+/**
+ * Best video only mp4 (avc1) up to maxHeight, 30 fps preferred over 60 fps (60 fps files are about twice as big).
+ * If nothing is that small, the smallest one above maxHeight is returned instead, so there is always a result
+ * as long as the video has any mp4/avc1 video format (null otherwise).
+ * Video only: needs to be merged with an audio only format.
+ */
+export function pickVideoFormat(formats: any[], maxHeight = 720) {
+  const all = (formats || []).filter((f: any) => {
+    const mime: string = f.mimeType || '';
+    return mime.indexOf('video/mp4') === 0 && /avc1/.test(mime) && !/mp4a/.test(mime);
+  });
+  const fits = all.filter((f: any) => (f.height || 0) <= maxHeight);
+  if (fits.length) {
+    // biggest that fits, 30 fps before 60 fps
+    fits.sort((a: any, b: any) => ((b.height || 0) - (a.height || 0)) || ((a.fps || 0) - (b.fps || 0)) || ((b.bitrate || 0) - (a.bitrate || 0)));
+    return fits[0];
+  }
+  // fallback: the smallest one above the limit
+  all.sort((a: any, b: any) => ((a.height || 0) - (b.height || 0)) || ((a.fps || 0) - (b.fps || 0)) || ((b.bitrate || 0) - (a.bitrate || 0)));
+  return all[0] || null;
+}
+
 export class YTubeService {
   BASE_URL = 'https://www.youtube.com/watch';
 
@@ -151,7 +173,7 @@ export class YTubeService {
     }
   };
 
-  async gotConfig(id: any, additional: any, info: any, tubeService: any, httpClient: any) {
+  async gotConfig(id: any, additional: any, info: any, tubeService: any, httpClient: any, options?: { maxVideoHeight?: number }) {
     // primary: VisionOS client (full-length, browser playable urls)
     let formats: any[] = [];
     let hls = '';
@@ -192,22 +214,13 @@ export class YTubeService {
 
     // convenience picks, so consumers do not need to guess with formats[0]
     // info.audio: best audio only (mp4/aac preferred, plays everywhere)
-    // info.video: best video only mp4/avc1 up to 1080p (needs to be merged with info.audio)
+    // info.video: best video only mp4/avc1 up to 720p (needs to be merged with info.audio)
     // info.hls:   hls manifest, one url with picture and sound (adaptive quality)
     info.audio = info.formats.find((f: any) => (f.mimeType || '').indexOf('audio/') === 0) || null;
-    info.video = this.pickVideo(info.formats);
+    info.video = pickVideoFormat(info.formats, options && options.maxVideoHeight ? options.maxVideoHeight : 720);
     info.hls = hls;
 
     return info;
-  }
-
-  pickVideo(formats: any[], maxHeight = 1080) {
-    const candidates = formats.filter((f: any) => {
-      const mime: string = f.mimeType || '';
-      return mime.indexOf('video/mp4') === 0 && /avc1/.test(mime) && !/mp4a/.test(mime) && (f.height || 0) <= maxHeight;
-    });
-    candidates.sort((a: any, b: any) => ((b.height || 0) - (a.height || 0)) || ((a.fps || 0) - (b.fps || 0)) || ((b.bitrate || 0) - (a.bitrate || 0)));
-    return candidates[0] || null;
   }
 
   sortFormats(formats: any[]) {

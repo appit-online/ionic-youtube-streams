@@ -2,7 +2,7 @@ import * as urllib from 'url';
 import {HTTP} from '@awesome-cordova-plugins/http/ngx';
 import {YTubeService} from "./tube.service";
 
-export async function searchVideo(this: any, youtubeId: string, sortType: string) {
+export async function searchVideo(this: any, youtubeId: string, sortType: string, options?: { maxVideoHeight?: number }) {
   const httpClient = new HTTP();
   const tubeService = new YTubeService(httpClient);
 
@@ -65,7 +65,7 @@ export async function searchVideo(this: any, youtubeId: string, sortType: string
     }
 
     // fetch formats and more
-    const infoResponse = await tubeService.gotConfig(youtubeId, null, info, tubeService, httpClient);
+    const infoResponse = await tubeService.gotConfig(youtubeId, null, info, tubeService, httpClient, options);
     return infoResponse
   } catch (e) {
     // tslint:disable-next-line:no-console
