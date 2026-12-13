@@ -1,6 +1,6 @@
 {
   "name": "ionic-youtube-streams",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "description": "Fetch meta information about YouTube videos including stream urls in ionic apps",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -13,7 +13,8 @@
     "prepublishOnly": "npm test && npm run lint",
     "preversion": "npm run lint",
     "version": "npm run format && git add -A src",
-    "postversion": "git push && git push --tags"
+    "postversion": "git push && git push --tags",
+    "try": "node test/run.cjs"
   },
   "repository": {
     "type": "git",
@@ -56,7 +57,7 @@
     "ts-jest": "^29.4.0",
     "tslint": "^6.1.3",
     "tslint-config-prettier": "^1.18.0",
-    "typescript":  "~5.5.4"
+    "typescript": "~5.5.4"
   },
   "dependencies": {
     "@angular/core": "^18.2.12",
