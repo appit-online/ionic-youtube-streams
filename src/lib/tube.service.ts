@@ -46,6 +46,12 @@ export interface InfoOptions {
    * Falls back to the normal way if the light one does not work.
    */
   light?: boolean;
+  /**
+   * Throw the error instead of returning undefined. The error has `unavailable = true` if the video can not be played at all
+   * (private, deleted, blocked, ...) and `loginRequired = true` if YouTube wants a login (e.g. bot check, age limit).
+   * Everything else (no network, ...) has neither, so a caller can retry those and skip the others.
+   */
+  throwOnError?: boolean;
 }
 
 /**
@@ -260,6 +266,10 @@ export class YTubeService {
       const info: any = { page: 'light', player_response: response, response: '', html5player: '' };
       return this.buildInfo(info, formats, hls, options);
     } catch (e) {
+      // the video can not be played: no need to try again with the whole watch page
+      if (e && ((e as any).unavailable || (e as any).loginRequired)) {
+        throw e;
+      }
       return null;
     }
   }
@@ -336,16 +346,18 @@ export class YTubeService {
         'X-Goog-Visitor-Id': visitorData,
       }
     });
-    const body: any = response.data;
-
-    const playErr = tubeService.playError(body);
-    if (playErr) throw playErr;
-
+    let parsed: any;
     try {
-      return JSON.parse(body);
+      parsed = JSON.parse(response.data);
     } catch (e) {
       return {};
     }
+
+    // the answer has to be parsed first, otherwise the playability status is not found
+    const playErr = tubeService.playError(parsed);
+    if (playErr) throw playErr;
+
+    return parsed;
   };
 
   generateClientPlaybackNonce(length: any){
@@ -604,14 +616,22 @@ export class YTubeService {
   playError(playerResponse: any) {
     const playability = playerResponse && playerResponse.playabilityStatus;
     if (!playability) return null;
-    if (['ERROR', 'LOGIN_REQUIRED'].includes(playability.status)) {
-      return new Error(playability.reason || (playability.messages && playability.messages[0]));
+    const make = (message: string, flag: 'unavailable' | 'loginRequired') => {
+      const error: any = new Error(message);
+      error[flag] = true;
+      return error;
+    };
+    if (playability.status === 'ERROR') {
+      return make(playability.reason || (playability.messages && playability.messages[0]) || 'This video is unavailable.', 'unavailable');
+    }
+    if (playability.status === 'LOGIN_REQUIRED') {
+      return make(playability.reason || (playability.messages && playability.messages[0]) || 'Login required.', 'loginRequired');
     }
     if (playability.status === 'LIVE_STREAM_OFFLINE') {
-      return new Error(playability.reason || 'The live stream is offline.');
+      return make(playability.reason || 'The live stream is offline.', 'unavailable');
     }
     if (playability.status === 'UNPLAYABLE') {
-      return new Error(playability.reason || 'This video is unavailable.');
+      return make(playability.reason || 'This video is unavailable.', 'unavailable');
     }
     return null;
   };

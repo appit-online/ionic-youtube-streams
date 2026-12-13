@@ -2575,6 +2575,20 @@ const smaller = yt.pickVideo(info.formats, 480); // video only mp4
 whole watch page (~1.5 MB, ~1 s). Streams, `audio`, `video`, `hls`, title and thumbnails are the same. Missing are `info.response` and
 `player_response.endscreen` / `microformat` (suggestions), so use it for songs that are only loaded in advance. If it does not work, the normal way is used.
 
+**Errors:** by default `info()` logs the error and returns `undefined`. With `{ throwOnError: true }` it throws instead, and the error tells what is wrong:
+
+```javascript
+try {
+  const info = await yt.info(id, { light: true, throwOnError: true });
+} catch (e) {
+  e.unavailable;   // true: the video can not be played at all (private, deleted, blocked, ...): skip it, do not try again
+  e.loginRequired; // true: YouTube wants a login (age limit, bot check): not the video's fault, do not try again right away
+  // neither: e.g. no network, trying again later makes sense
+}
+```
+
+In light mode an unavailable video is reported after ~0.1 s (no second request with the whole watch page).
+
 `info.expiresAt` (ms since 1970) tells until when the urls are valid (about 6 hours). A cached info should not be used after that.
 
 If nothing is as small as `maxVideoHeight`, the smallest available quality is returned instead. `info.video` is only `null` if the video has no mp4/avc1 video format at all.

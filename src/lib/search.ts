@@ -6,14 +6,6 @@ export async function searchVideo(this: any, youtubeId: string, sortType: string
   const httpClient = new HTTP();
   const tubeService = new YTubeService(httpClient);
 
-  // light: only the small player request, no watch page (falls back to the normal way if it does not work)
-  if (options && options.light) {
-    const light = await tubeService.lightInfo(youtubeId, tubeService, httpClient, options);
-    if (light) {
-      return light;
-    }
-  }
-
   const headers = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.6422.113 Safari/537.36',
   };
@@ -34,6 +26,14 @@ export async function searchVideo(this: any, youtubeId: string, sortType: string
 
   // request yt page
   try {
+    // light: only the small player request, no watch page (falls back to the normal way if it does not work)
+    if (options && options.light) {
+      const light = await tubeService.lightInfo(youtubeId, tubeService, httpClient, options);
+      if (light) {
+        return light;
+      }
+    }
+
     const response = await httpClient.get(url, params, headers);
     const body = response.data
 
@@ -61,8 +61,9 @@ export async function searchVideo(this: any, youtubeId: string, sortType: string
       // @ts-ignore
       info.html5player = tubeService.getHTML5player(body);
     } catch (_) {
+      // do not put the whole page into the message (1.5 MB in every log and error)
       throw Error(
-          'Error when parsing watch.html, maybe YouTube made a change: ' + body
+          'Error when parsing watch.html, maybe YouTube made a change: ' + String(body).slice(0, 200)
       );
     }
 
@@ -76,7 +77,10 @@ export async function searchVideo(this: any, youtubeId: string, sortType: string
     const infoResponse = await tubeService.gotConfig(youtubeId, null, info, tubeService, httpClient, options);
     return infoResponse
   } catch (e) {
+    if (options && options.throwOnError) {
+      throw e;
+    }
     // tslint:disable-next-line:no-console
-    console.log(e)
+    console.log(e && (e as any).message ? String((e as any).message).slice(0, 300) : e)
   }
 }
