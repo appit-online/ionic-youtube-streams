@@ -38,6 +38,11 @@ const BROWSER_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/
   for (const f of formats) {
     console.log(`  ${f.itag}\t${(f.mimeType || '').split(';')[0]}\t${f.qualityLabel || f.audioQuality || ''}\t${f.url}`);
   }
+  const pick = (n, f) => console.log(`  ${n}:`, f ? `itag ${f.itag} ${f.mimeType} ${f.qualityLabel || ''}` : f);
+  console.log('\nPicks:');
+  pick('audio', v.audio);
+  pick('video', v.video);
+  console.log('  hls:', v.hls ? v.hls.slice(0, 80) + '...' : v.hls);
   // browser-like requests: plain GET and Range: bytes=0-
   const f = formats.find(x => x.url);
   if (f) {

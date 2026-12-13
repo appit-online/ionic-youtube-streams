@@ -154,6 +154,7 @@ export class YTubeService {
   async gotConfig(id: any, additional: any, info: any, tubeService: any, httpClient: any) {
     // primary: VisionOS client (full-length, browser playable urls)
     let formats: any[] = [];
+    let hls = '';
     try {
       // sw.js_data gives reliably working visitor data; the watch page one is only a fallback
       let visitorData: any;
@@ -165,6 +166,8 @@ export class YTubeService {
       }
       const visionOsPlayerResponse = await tubeService.fetchVisionOsJsonPlayer(id, visitorData, tubeService, httpClient);
       formats = this.parseFormats(visionOsPlayerResponse).filter((f: any) => f.url);
+      hls = (visionOsPlayerResponse && visionOsPlayerResponse.streamingData &&
+          visionOsPlayerResponse.streamingData.hlsManifestUrl) || '';
     } catch (e) {
       formats = [];
     }
@@ -183,9 +186,44 @@ export class YTubeService {
     formats.forEach((f: any) => {
       if (!(f.itag in byItag)) byItag[f.itag] = f;
     });
-    info.formats = Object.values(byItag);
+    // consumers usually take formats[0]: put formats with audio first
+    // (1. audio+video, 2. audio only mp4/aac, 3. other audio only, 4. video only)
+    info.formats = this.sortFormats(Object.values(byItag));
+
+    // convenience picks, so consumers do not need to guess with formats[0]
+    // info.audio: best audio only (mp4/aac preferred, plays everywhere)
+    // info.video: best video only mp4/avc1 up to 720p (needs to be merged with info.audio)
+    // info.hls:   hls manifest, one url with picture and sound (adaptive quality)
+    info.audio = info.formats.find((f: any) => (f.mimeType || '').indexOf('audio/') === 0) || null;
+    info.video = this.pickVideo(info.formats);
+    info.hls = hls;
 
     return info;
+  }
+
+  pickVideo(formats: any[], maxHeight = 720) {
+    const candidates = formats.filter((f: any) => {
+      const mime: string = f.mimeType || '';
+      return mime.indexOf('video/mp4') === 0 && /avc1/.test(mime) && !/mp4a/.test(mime) && (f.height || 0) <= maxHeight;
+    });
+    candidates.sort((a: any, b: any) => ((b.height || 0) - (a.height || 0)) || ((a.fps || 0) - (b.fps || 0)) || ((b.bitrate || 0) - (a.bitrate || 0)));
+    return candidates[0] || null;
+  }
+
+  sortFormats(formats: any[]) {
+    const rank = (f: any) => {
+      const mime: string = f.mimeType || '';
+      const audioOnly = mime.indexOf('audio/') === 0;
+      const hasAudio = audioOnly || !!f.audioQuality || /mp4a|opus|vorbis/.test(mime);
+      if (!audioOnly && hasAudio) return 0;
+      if (audioOnly && mime.indexOf('audio/mp4') === 0) return 1;
+      if (audioOnly) return 2;
+      return 3;
+    };
+    return formats
+        .map((f: any, i: number) => ({ f, i, r: rank(f) }))
+        .sort((a: any, b: any) => (a.r - b.r) || (a.r >= 1 && a.r <= 2 ? (b.f.bitrate || 0) - (a.f.bitrate || 0) : 0) || (a.i - b.i))
+        .map((x: any) => x.f);
   }
 
   async fetchVisitorData(httpClient: any) {
