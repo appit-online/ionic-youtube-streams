@@ -76,6 +76,12 @@ export function pickVideoFormat(formats: any[], maxHeight = 720) {
   return all[0] || null;
 }
 
+// Visitor data stays valid for hours: one request per app run instead of one per song (every start waited for it).
+// Module level: the service object is created anew for every info() call.
+const VISITOR_TTL_MS = 60 * 60 * 1000;
+let visitorCache: { value: string; at: number } | null = null;
+let visitorPending: Promise<string> | null = null;
+
 export class YTubeService {
   BASE_URL = 'https://www.youtube.com/watch';
 
@@ -275,6 +281,7 @@ export class YTubeService {
       if (e && ((e as any).unavailable || (e as any).loginRequired)) {
         throw e;
       }
+      tubeService.resetVisitorData();
       return null;
     }
   }
@@ -348,6 +355,28 @@ export class YTubeService {
   }
 
   async fetchVisitorData(httpClient: any) {
+    const cached = visitorCache;
+    if (cached && Date.now() - cached.at < VISITOR_TTL_MS) {
+      return cached.value;
+    }
+    if (!visitorPending) {
+      visitorPending = this.requestVisitorData(httpClient)
+          .then((value: string) => {
+            visitorCache = { value, at: Date.now() };
+            return value;
+          })
+          .finally(() => { visitorPending = null; });
+    }
+
+    return visitorPending;
+  }
+
+  /** a fresh one is needed after a failed player request (blocked / expired visitor data) */
+  resetVisitorData() {
+    visitorCache = null;
+  }
+
+  private async requestVisitorData(httpClient: any): Promise<string> {
     const response = await httpClient.get(`${YOUTUBE_ORIGIN}/sw.js_data`, {}, {
       'User-Agent': VISIONOS_USER_AGENT,
     });
